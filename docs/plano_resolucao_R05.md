@@ -262,7 +262,7 @@ Se não houver tempo: registrar como limitação explícita no artigo final, cit
 
 **Também pendente (Achado 11, itens 2 e 3):** registrar quantas execuções do `run_baseline_fiel.py` foram feitas e quantos itens foram recodificados em cada uma. Se ainda houver logs de A, verificar se os erros eram de limite de taxa ou cota da API (`RateLimitError` ou HTTP 429) ou de concorrência entre threads.
 
-**Reprodutibilidade do classificador:** `TEMPORAL_CLASSIFIER_PROMPT=v1` reproduz o prompt da B; `v2` (padrão) reproduz o da B_v2.
+**Reprodutibilidade do classificador:** `TEMPORAL_CLASSIFIER_MODE=v1` reproduz o prompt da B; `v2` (padrão) reproduz o da B_v2.
 
 ---
 
@@ -303,7 +303,8 @@ No repositório:
 | 6 | concluída | 2026-11-05 | Estatística completa implementada com McNemar exato, IC 95% e correção de Holm em `compare_ablation.py`. |
 | — | concluída (exploratória) | 2026-11-05 | **Proposta $B_{\text{v2}}$ (classificador reescrito após ver os erros de B):** 64,80%; KU B0→B_v2 +12/−1 ($p=0,0034$). Nenhuma diferença contra B supera o ruído (KU +1/−4, MS +11/−8, TR +11/−8). Ajustada no conjunto de teste (Achado 7). |
 | 10 | pendente | | Reavaliar B e B0 com `MAX_FLIPPED=3` e `KEYWORD_WEIGHT=0.7` para separar o custo em MS dos parâmetros (Achado 11). |
-| 7 | pendente | | Sensibilidade de λ, τ, θ. |
+| 7 | concluída | 2026-11-19 | Sensibilidade de $\lambda \in \{0{,}4; 0{,}8\}$ e $\tau \in \{30\text{d}, 90\text{d}\}$ concluída: resultado classificado como **ROBUSTO** (65,60%–66,80% overall, KU 79,49%–84,62%, todos $p \le 0{,}0034$ vs $B_0$). Config mantida em $\lambda=0{,}6, \tau=60\text{d}$. Ver `reports/analysis/R09_sensibilidade_lambda_tau_20261119.md`. |
+| — | concluída | 2026-11-19 | **Ablação Fatorial 2×2 (`score_only` vs `tags_only`)** e **Auditoria de Precisão da Supersessão**: `tags_only` alcança 66,20% overall e 85,90% em KU (+16/-0, $p<0{,}0001$), `score_only` tem efeito nulo em KU (65,38%). Precisão do classificador subiu de 33,3% ($B$) para 48,9% ($B_{\text{v2}}$); 34 itens do dataset têm `haystack_dates` fora de ordem. Ver `R07` e `R08`. |
 | 8 | opcional | | Segundo dataset (LoCoMo). |
 | 8b | em andamento | 2026-11-05 | Passo 1 feito: o artigo não informa qual arquivo usou; os baselines são do S de cerca de 115 mil tokens (LightMem); o arquivo distribuído é oracle. Falta a issue aos autores e a execução no S oficial. Ver Achado 10. |
-| 9 | em andamento | 2026-11-05 | Documentação em `README.md`, `VISAO_GERAL_PROJETO.md` e relatórios técnicos R05/R06. |
+| 9 | concluída | 2026-11-19 | Documentação sincronizada (`README.md`, `VISAO_GERAL_PROJETO.md`), `requirements.txt` fixado, `tests/test_temporal_memory.py` (7/7), figuras `fig1`–`fig6` regeneradas, artigo final consolidado (`reports/relatorio_final_ieee.tex`, `reports/relatorio_final.md`, `reports/overleaf_entrega_final.zip`). |

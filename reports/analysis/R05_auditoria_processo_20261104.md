@@ -213,7 +213,7 @@ Holm aplicado sobre as 6 categorias de cada comparação.
    - O "recorde em TR" (77 contra 76 da B0) é menor que a variação de TR entre B e B' (−6).
    - A queda das perdas em MS (de 14 para 10) também cabe no ruído: 10 respostas de MS mudam entre B e B'.
    - O prompt não é "sem exemplos": ele lista atributos como local, empregador, estado civil e plano em andamento.
-5. **O código da B original não existe mais.** O commit `0e30f87` substituiu o prompt do classificador em `temporal_knowledge_memory.py`. Corrigido nesta revisão: a variável `TEMPORAL_CLASSIFIER_PROMPT` seleciona `v1` (B) ou `v2` (B_v2).
+5. **O código da B original não existe mais.** O commit `0e30f87` substituiu o prompt do classificador em `temporal_knowledge_memory.py`. Corrigido nesta revisão: a variável `TEMPORAL_CLASSIFIER_MODE` (ou `--classifier_mode`) seleciona `v1` (B) ou `v2` (B_v2).
 6. **Afirmações de R03 e R06 corrigidas nesta revisão:**
    - **"Multi-session reproduz o artigo com precisão matemática":** é a coincidência de uma categoria. Nas demais, A\* difere do artigo (KU 67,95 contra 78,21; TR 53,38 contra 50,38; sessão única agregada 75,00 contra 78,85; total 63,40 contra 65,40).
    - **Coluna "Meta Paper" do R03:** ela atribuía 78,85% a `single-session-user`. Esse valor é o agregado das três categorias de sessão única.

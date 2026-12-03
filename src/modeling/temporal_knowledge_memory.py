@@ -59,34 +59,6 @@ def parse_date(date_str: Optional[str]) -> Optional[datetime]:
     return None
 
 
-# Supersession classifier guidelines.
-# v1: prompt used by Proposal B (results/longmemeval_temporal_full, commits up to 24148d8).
-# v2: "ontological" prompt used by Proposal B_v2 (results/longmemeval_temporal_v2, commit 0e30f87).
-# Select with TEMPORAL_CLASSIFIER_PROMPT=v1|v2 (default v2).
-CLASSIFIER_GUIDELINES = {
-    "v1": (
-        "- SUPERSEDES: The new fact updates, replaces, or changes the state, location, plan, preference, "
-        "or condition regarding an entity, item, or topic from the earlier fact (e.g., moving an item to a new storage "
-        "location, changing a job, altering a plan, adopting a new preference). Even if phrased as a plan, "
-        "if it establishes a new state for that item or topic, it supersedes the earlier state.\n"
-        "- EXTENDS: Both facts are simultaneously true, compatible, and describe different non-conflicting aspects.\n"
-    ),
-    "v2": (
-        "- SUPERSEDES: The new fact represents an update or transition to a SINGLE-VALUED ATTRIBUTE or MUTUALLY EXCLUSIVE STATE of an entity (such as current location, affiliation/employer, marital status, active preference, or specific ongoing plan). The earlier state is rendered obsolete because an entity cannot simultaneously hold two conflicting states for that attribute.\n"
-        "- EXTENDS: The facts describe INDEPENDENT HISTORICAL EVENTS, ACTIONS, EXPERIENCES, TRANSACTIONS, or ADDITIONAL COEXISTING ENTITIES. Historical occurrences and past actions do not cease to have happened when new events occur; they accumulate as permanent records in history. Use EXTENDS whenever both facts remain simultaneously true in the user's timeline or describe distinct instances.\n"
-    ),
-}
-
-
-def classifier_guidelines() -> str:
-    version = os.environ.get("TEMPORAL_CLASSIFIER_PROMPT", "v2").strip().lower()
-    if version not in CLASSIFIER_GUIDELINES:
-        raise ValueError(
-            f"TEMPORAL_CLASSIFIER_PROMPT={version!r}; expected one of {sorted(CLASSIFIER_GUIDELINES)}"
-        )
-    return CLASSIFIER_GUIDELINES[version]
-
-
 class TemporalKnowledgeMemory:
     """
     Semantic Memory with Temporal Validity Windows and Supersession.
@@ -98,6 +70,8 @@ class TemporalKnowledgeMemory:
     - supersedes: list of node_ids replaced by this fact
     """
 
+    CLASSIFIER_MODES = ("v1", "v2")
+
     def __init__(
         self,
         file_path: str = "temporal_long_term.json",
@@ -105,6 +79,8 @@ class TemporalKnowledgeMemory:
         tau_decay_seconds: float = 60 * 86400,  # 60 days default (from HeLa-Mem paper)
         lambda_sim: float = 0.6,                # Balance vector sim vs temporal validity
         supersede_sim_threshold: float = 0.35,  # Candidate threshold for supersession check
+        classifier_mode: Optional[str] = None,
+        chronological_guard: Optional[bool] = None,
     ):
         self.file_path = file_path
         self.max_capacity = max_capacity
@@ -113,6 +89,16 @@ class TemporalKnowledgeMemory:
         self.supersede_sim_threshold = float(
             os.environ.get("TEMPORAL_SUPERSEDE_SIM_THRESHOLD", supersede_sim_threshold)
         )
+        mode = (classifier_mode or os.environ.get("TEMPORAL_CLASSIFIER_MODE", "v2")).lower()
+        if mode not in self.CLASSIFIER_MODES:
+            raise ValueError(f"Unknown classifier_mode '{mode}'. Expected one of {self.CLASSIFIER_MODES}.")
+        self.classifier_mode = mode
+
+        if chronological_guard is None:
+            env_guard = os.environ.get("TEMPORAL_CHRONOLOGICAL_GUARD", "0").strip().lower()
+            self.chronological_guard = env_guard in ("1", "true", "yes")
+        else:
+            self.chronological_guard = bool(chronological_guard)
 
         self.user_profiles: Dict[str, Any] = {}
         self.assistant_knowledge: List[Dict[str, Any]] = []
@@ -121,6 +107,9 @@ class TemporalKnowledgeMemory:
         # Ablation B0: when False, validity windows, supersession edges and
         # temporal pertinence are ignored (see disable_temporal_mechanism).
         self.temporal_enabled = True
+        # Ablation tags_only: when False, V(f, t_query) is fixed at 1.0 while
+        # status / valid_from / valid_to metadata remain intact for prompt tags.
+        self.pertinence_enabled = True
 
         # Hebbian Graph for Semantic Knowledge Base
         self.hebbian_kb_path = file_path.replace(".json", "_kb_graph.json")
@@ -153,6 +142,15 @@ class TemporalKnowledgeMemory:
         ids = sorted(graph.nodes.keys(), key=int)
         for prev_id, cur_id in zip(ids, ids[1:]):
             graph.add_edge(prev_id, cur_id, weight=0.5, bidirectional=True)
+
+    def disable_temporal_pertinence(self) -> None:
+        """
+        Ablation tags_only: fixes temporal pertinence V(f, t_query) = 1.0 during
+        retrieval ranking, while preserving valid_from/valid_to/status metadata so
+        the prompt still displays [CURRENT] / [HISTORICAL] tags.
+        In-memory only; save() is blocked.
+        """
+        self.pertinence_enabled = False
 
     def update_user_profile(self, user_id: str, new_data: Any, merge: bool = False) -> None:
         """Update user profile compatible with HeLa-Mem interface."""
@@ -195,6 +193,48 @@ class TemporalKnowledgeMemory:
     def get_assistant_knowledge(self) -> List[Dict[str, Any]]:
         return self.assistant_knowledge
 
+    def build_relation_prompt(
+        self,
+        earlier_fact: str,
+        earlier_time: str,
+        new_fact: str,
+        new_time: str,
+    ) -> str:
+        """
+        Builds the relation classification prompt according to `self.classifier_mode`:
+        - 'v1': Initial Proposal B prompt (with domain examples).
+        - 'v2': Ontological Event Calculus prompt without domain examples (Proposal B_v2).
+        """
+        header = (
+            "You are a factual consistency and temporal update classifier.\n"
+            "Analyze whether a newly observed fact updates, replaces, or alters an earlier recorded fact "
+            "about a user's belongings, habits, plans, status, or preferences.\n\n"
+            f"EARLIER FACT (Recorded on {earlier_time}):\n\"{earlier_fact}\"\n\n"
+            f"NEW FACT (Recorded on {new_time}):\n\"{new_fact}\"\n\n"
+            "GUIDELINES:\n"
+        )
+        if self.classifier_mode == "v1":
+            guidelines = (
+                "- SUPERSEDES: The new fact updates, replaces, or changes the state, location, plan, preference, "
+                "or condition regarding an entity, item, or topic from the earlier fact (e.g., moving an item to a new storage "
+                "location, changing a job, altering a plan, adopting a new preference). Even if phrased as a plan, "
+                "if it establishes a new state for that item or topic, it supersedes the earlier state.\n"
+                "- EXTENDS: Both facts are simultaneously true, compatible, and describe different non-conflicting aspects.\n"
+                "- UNRELATED: The facts refer to completely different entities or unrelated topics.\n\n"
+            )
+        else:
+            guidelines = (
+                "- SUPERSEDES: The new fact represents an update or transition to a SINGLE-VALUED ATTRIBUTE or MUTUALLY EXCLUSIVE STATE of an entity (such as current location, affiliation/employer, marital status, active preference, or specific ongoing plan). The earlier state is rendered obsolete because an entity cannot simultaneously hold two conflicting states for that attribute.\n"
+                "- EXTENDS: The facts describe INDEPENDENT HISTORICAL EVENTS, ACTIONS, EXPERIENCES, TRANSACTIONS, or ADDITIONAL COEXISTING ENTITIES. Historical occurrences and past actions do not cease to have happened when new events occur; they accumulate as permanent records in history. Use EXTENDS whenever both facts remain simultaneously true in the user's timeline or describe distinct instances.\n"
+                "- UNRELATED: The facts refer to completely different entities or unrelated topics.\n\n"
+            )
+        footer = (
+            "Output format:\n"
+            "Reasoning: <1 sentence explanation>\n"
+            "Classification: <SUPERSEDES, EXTENDS, or UNRELATED>"
+        )
+        return header + guidelines + footer
+
     def classify_relation(
         self,
         earlier_fact: str,
@@ -207,19 +247,7 @@ class TemporalKnowledgeMemory:
         Classifies relationship between an earlier fact and a new fact:
         Returns: 'SUPERSEDES', 'EXTENDS', or 'UNRELATED'
         """
-        prompt = (
-            "You are a factual consistency and temporal update classifier.\n"
-            "Analyze whether a newly observed fact updates, replaces, or alters an earlier recorded fact "
-            "about a user's belongings, habits, plans, status, or preferences.\n\n"
-            f"EARLIER FACT (Recorded on {earlier_time}):\n\"{earlier_fact}\"\n\n"
-            f"NEW FACT (Recorded on {new_time}):\n\"{new_fact}\"\n\n"
-            "GUIDELINES:\n"
-            + classifier_guidelines()
-            + "- UNRELATED: The facts refer to completely different entities or unrelated topics.\n\n"
-            "Output format:\n"
-            "Reasoning: <1 sentence explanation>\n"
-            "Classification: <SUPERSEDES, EXTENDS, or UNRELATED>"
-        )
+        prompt = self.build_relation_prompt(earlier_fact, earlier_time, new_fact, new_time)
         messages = [
             {"role": "system", "content": "You are a precise factual update classifier."},
             {"role": "user", "content": prompt},
@@ -263,6 +291,13 @@ class TemporalKnowledgeMemory:
             # Facts from the same session dialogue do not supersede each other
             if cand_time and ts and cand_time == ts:
                 continue
+
+            # Optional chronological guard (R07 finding: 34/500 items have unsorted haystack_dates)
+            if self.chronological_guard and cand_time and ts:
+                dt_cand = parse_date(cand_time)
+                dt_new = parse_date(ts)
+                if dt_cand is not None and dt_new is not None and dt_new < dt_cand:
+                    continue
 
             if meta.get("status", "active") == "active" and meta.get("valid_to") is None:
                 emb = np.array(node["embedding"], dtype=np.float32)
@@ -341,7 +376,7 @@ class TemporalKnowledgeMemory:
         exp(-|t_query - valid_to| / tau): if t_query > valid_to (superseded/expired)
         0.0: if t_query < valid_from (future)
         """
-        if not self.temporal_enabled:
+        if not self.temporal_enabled or not self.pertinence_enabled:
             return 1.0
 
         if not query_date_str:
@@ -438,7 +473,7 @@ class TemporalKnowledgeMemory:
         return results
 
     def save(self) -> None:
-        if not self.temporal_enabled:
+        if not self.temporal_enabled or not self.pertinence_enabled:
             raise RuntimeError(
                 "TemporalKnowledgeMemory is in ablation mode (temporal disabled); "
                 "refusing to overwrite the encoded Proposal B files."
