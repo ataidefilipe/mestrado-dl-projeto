@@ -163,6 +163,63 @@ Os três artigos foram lidos em arxiv.org. O README do LongMemEval no GitHub e o
 
 **Como fechar a questão:** abrir uma issue no repositório do HeLa-Mem perguntando qual arquivo gerou as Tabelas 6 e 7 (Etapa 8b do plano) e, se houver orçamento, rodar no LongMemEval-S oficial.
 
+**Indício adicional (05/11, após a A\*):** a reprodução fiel A\* obteve 63,40% neste arquivo, próximo aos 65,40% do artigo. Se o artigo tivesse usado o S de cerca de 115 mil tokens, o esperado seria um valor do artigo bem abaixo do obtido no oracle. A proximidade sugere, sem provar, que o artigo usou este mesmo arquivo.
+
+### Achado 11 — Revisão dos resultados de 05/11 (A\*, B', B_v2; relatórios R03 e R06)
+**Nível:** fatos observados (itens 1 a 6) e indício (item 2, causa)
+**Script de verificação:** recálculo a partir dos seis `eval_summary.json` (A, A\*, B, B0, B', B_v2). Todas as contagens e todos os p-valores de R03 e R06 conferem.
+
+**Comparações pareadas (ganhos/perdas, McNemar exato bilateral):**
+
+| Comparação | Total | KU (78) | MS (133) | TR (133) |
+|---|---|---|---|---|
+| A → A\* | +49/−38, p = 0,28 | +4/−8 | +23/−9, p = 0,020 (Holm 0,12) | +15/−13 |
+| A\* → B | +48/−37, p = 0,28 | **+14/−2, p = 0,0042 (Holm 0,025)** | +8/−19, p = 0,052 | +16/−13 |
+| A\* → B_v2 | +40/−33, p = 0,48 | +10/−1, p = 0,012 (Holm 0,070) | +6/−14 | +18/−12 |
+| B0 → B | +35/−28, p = 0,45 | **+14/−0, p = 0,0001** | +7/−14 | +8/−10 |
+| B0 → B' | +29/−30, p = 1,0 | **+14/−0, p = 0,0001** | +8/−13 | +5/−13 |
+| B0 → B_v2 | +32/−29, p = 0,80 | +12/−1, p = 0,0034 (Holm 0,021) | +6/−10 | +11/−10 |
+| B → B' (ruído) | +14/−22, p = 0,24 | +1/−1 | +6/−4 | +3/−9 |
+| B → B_v2 | +27/−31, p = 0,69 | +1/−4 | +11/−8 | +11/−8 |
+
+Holm aplicado sobre as 6 categorias de cada comparação.
+
+**O que se confirmou:**
+- **O efeito em KU se repete.** A segunda rodada B' reproduz +14/−0 sobre a B0, e B mantém o ganho em KU contra a baseline fiel A\* (Holm p = 0,025).
+- **Houve falha de execução em A (Achado 2).** A\* tem 0 grafos semânticos vazios, contra 360 em A.
+- **O ruído foi medido (Achado 5).** Entre B e B' discordam 36 das 500 respostas (7,2%). Em KU são 2; em TR, 12.
+
+**Problemas encontrados:**
+
+1. **A\* → B mistura parâmetros de recuperação.**
+   - A\* rodou com `HEBBIAN_MAX_FLIPPED=3` e `HEBBIAN_KEYWORD_WEIGHT=0.7`.
+   - B, B0, B' e B_v2 usam o `HebbianMemoryGraph` com os valores padrão do código (5 e 0,5). Nenhum script de `src/` define essas variáveis, e os `eval_summary.json` da família B não registram os parâmetros.
+   - A família B também reaproveita os grafos **episódicos de A**, e não os de A\*.
+   - O maior ganho de A\* sobre A está justamente em MS (+23/−9). A perda de B em MS contra A\* (76 → 65) pode vir dos parâmetros, e não do mecanismo temporal.
+   - **Comparação limpa disponível:** B0 → B, porque tem os mesmos grafos episódicos, os mesmos fatos e os mesmos parâmetros.
+   - **Para fechar:** reavaliar B e B0 com 3 e 0,7, de preferência sobre os grafos episódicos de A\*. Isso só exige a etapa de avaliação.
+2. **A causa dos grafos vazios de A não foi provada (indício).**
+   - O R06 atribui os grafos vazios a "concorrência em multithreading" com base em **um** item rodado com `workers=1`.
+   - A própria A\* rodou em paralelo (`workers=2`) sem nenhum grafo vazio.
+   - A proporção de vazios cresce ao longo da execução: 22% no primeiro bloco de 50 itens, contra 98–100% nos últimos três blocos. O padrão combina mais com limite de taxa ou esgotamento de cota da API do que com conflito entre threads.
+   - **O que está provado:** houve falha de execução. **A causa não está determinada.**
+3. **A A\* repetiu a codificação até não sobrar grafo vazio.**
+   - `run_baseline_fiel.py::is_item_encoded` trata grafo vazio como "não codificado". Cada nova execução do script recodifica esses itens.
+   - O procedimento é razoável para contornar falhas de API, mas difere do script oficial. Precisa ser documentado com o número de execuções e de itens recodificados em cada uma.
+   - Um item que legitimamente não gerasse nenhum fato seria recodificado indefinidamente.
+4. **A B_v2 foi ajustada no conjunto de teste (Achado 7).**
+   - O novo prompt do classificador foi escrito depois de observar as perdas de B em MS nas mesmas 500 questões. A B_v2 é, portanto, uma variante escolhida com base no teste. Deve ser reportada como análise exploratória, e não como resultado confirmatório.
+   - Nenhuma diferença entre B e B_v2 supera o ruído medido.
+   - O "recorde em TR" (77 contra 76 da B0) é menor que a variação de TR entre B e B' (−6).
+   - A queda das perdas em MS (de 14 para 10) também cabe no ruído: 10 respostas de MS mudam entre B e B'.
+   - O prompt não é "sem exemplos": ele lista atributos como local, empregador, estado civil e plano em andamento.
+5. **O código da B original não existe mais.** O commit `0e30f87` substituiu o prompt do classificador em `temporal_knowledge_memory.py`. Corrigido nesta revisão: a variável `TEMPORAL_CLASSIFIER_PROMPT` seleciona `v1` (B) ou `v2` (B_v2).
+6. **Afirmações de R03 e R06 corrigidas nesta revisão:**
+   - **"Multi-session reproduz o artigo com precisão matemática":** é a coincidência de uma categoria. Nas demais, A\* difere do artigo (KU 67,95 contra 78,21; TR 53,38 contra 50,38; sessão única agregada 75,00 contra 78,85; total 63,40 contra 65,40).
+   - **Coluna "Meta Paper" do R03:** ela atribuía 78,85% a `single-session-user`. Esse valor é o agregado das três categorias de sessão única.
+   - **Tabela 2 do R03:** dizia `TOP_K=20` para A, mas o `eval_summary` de A registra 15.
+   - **"Hipótese cabalmente confirmada" e "indispensável":** contra A\*, o ganho total de B é +2,2 p.p. (p = 0,28) e há a perda em MS do item 1. A hipótese está suportada em KU.
+
 ## 4. Pontos atendidos
 
 | Premissa | Evidência |
@@ -186,7 +243,16 @@ Os três artigos foram lidos em arxiv.org. O README do LongMemEval no GitHub e o
 | A baseline é uma reprodução fiel do HeLa-Mem? | **Não** | Fato (Achado 1); possível falha de execução (Achado 2) |
 | B supera o artigo original? | Não é possível afirmar | Diferença de 0,2 p.p., baseline não fiel |
 
-Hoje o processo sustenta a afirmação **"o pipeline B supera o pipeline A tal como foi executado"**. Ainda **não** sustenta a afirmação central da proposta: "a validade temporal melhora uma memória associativa hebbiana". Os passos em [`docs/plano_resolucao_R05.md`](../../docs/plano_resolucao_R05.md) separam essas duas coisas.
+**Atualização em 2026-11-05** (B0, B', A\* e B_v2 executadas; ver Achado 11):
+
+| Pergunta | Resposta | Certeza |
+|---|---|---|
+| O mecanismo temporal melhora KU? | **Sim:** B0 → B +14/−0, repetido em B'; contra A\*, +14/−2 (Holm p = 0,025) | Evidência forte nesta base (oracle) |
+| B supera a baseline fiel A\* no total? | **Não demonstrado:** +2,2 p.p., p = 0,28 | Fato |
+| O mecanismo temporal custa em MS? | **Não determinado:** B0 → B −7 (p = 0,19); contra A\*, −11 com parâmetros diferentes | Fator de confusão (Achado 11, item 1) |
+| A B_v2 é melhor que a B? | **Não:** nenhuma diferença supera o ruído | Fato; variante ajustada no teste |
+
+Texto original de 04/11 a seguir. Hoje o processo sustenta a afirmação **"o pipeline B supera o pipeline A tal como foi executado"**. Ainda **não** sustenta a afirmação central da proposta: "a validade temporal melhora uma memória associativa hebbiana". Os passos em [`docs/plano_resolucao_R05.md`](../../docs/plano_resolucao_R05.md) separam essas duas coisas.
 
 ## 6. Decisões tomadas nesta análise
 
@@ -200,3 +266,8 @@ Hoje o processo sustenta a afirmação **"o pipeline B supera o pipeline A tal c
 2. Qual o tamanho do ruído entre execuções (B contra B')?
 3. Quanto do ganho sobra em B0 → B?
 4. Os resultados se mantêm no LoCoMo?
+
+Situação em 05/11: as questões 2 e 3 foram respondidas (Achado 11). A questão 1 está respondida em parte: houve falha de execução, mas a causa não foi determinada. Novas questões:
+
+5. A perda em MS persiste quando B e B0 usam os parâmetros oficiais (`MAX_FLIPPED=3`, `KEYWORD_WEIGHT=0.7`)?
+6. Quantas execuções e recodificações foram necessárias para a A\* chegar a 0 grafos vazios?

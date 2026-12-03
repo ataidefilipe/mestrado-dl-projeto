@@ -236,6 +236,36 @@ Se não houver tempo: registrar como limitação explícita no artigo final, cit
 
 ---
 
+## Etapa 10 — Reavaliar B e B0 com os parâmetros oficiais (Achado 11)
+
+**Problema:** A\* usa `MAX_FLIPPED=3` e `KEYWORD_WEIGHT=0.7`. B, B0, B' e B_v2 usaram os valores padrão do código do HeLa-Mem (5 e 0,5) e os grafos episódicos de A. A comparação A\* → B mistura o mecanismo temporal com esses parâmetros, e a perda de B em MS contra A\* (76 → 65) não pode ser atribuída a nenhum dos dois.
+
+**Custo:** só a avaliação (500 respostas + juiz por condição). Não há nova codificação.
+
+1. Reavaliar B e B0 sobre os grafos já codificados, com os parâmetros oficiais. A partir desta revisão, o `eval_summary.json` registra os parâmetros efetivos em `params`.
+
+   ```bash
+   export HEBBIAN_MAX_FLIPPED=3 HEBBIAN_KEYWORD_WEIGHT=0.7
+   python src/analysis/run_temporal_hela_longmemeval.py --stage eval --num_items 500 \
+     --output_dir results/longmemeval_temporal_full --results_subdir eval_results_b_oficial
+   python src/analysis/run_temporal_hela_longmemeval.py --stage eval --num_items 500 \
+     --output_dir results/longmemeval_temporal_full --ablation no_temporal --results_subdir eval_results_b0_oficial
+   ```
+
+2. Comparar A\* → B0_oficial → B_oficial com `compare_ablation.py`.
+3. **Opcional:** repetir trocando os grafos episódicos de A pelos de A\*. Copiar os `*_hebbian.json` de `results/longmemeval_baseline_fiel` para uma cópia do diretório de B. Assim, a única diferença entre A\* e B0 passa a ser a memória semântica.
+
+| Resultado em MS (B0_oficial → B_oficial e A\* → B_oficial) | Interpretação |
+|---|---|
+| A perda some ou fica dentro do ruído (≤ ±5) | A perda em MS vinha dos parâmetros, não do mecanismo temporal |
+| A perda persiste em B0 → B | Custo real do classificador; a B_v2 seria a tentativa de corrigir, mas precisa de dados fora do teste |
+
+**Também pendente (Achado 11, itens 2 e 3):** registrar quantas execuções do `run_baseline_fiel.py` foram feitas e quantos itens foram recodificados em cada uma. Se ainda houver logs de A, verificar se os erros eram de limite de taxa ou cota da API (`RateLimitError` ou HTTP 429) ou de concorrência entre threads.
+
+**Reprodutibilidade do classificador:** `TEMPORAL_CLASSIFIER_PROMPT=v1` reproduz o prompt da B; `v2` (padrão) reproduz o da B_v2.
+
+---
+
 ## Etapa 9 — Corrigir o relatório e a documentação
 
 No relatório (`relatorio_entrega2_draft2.md` e `.tex`, ou na versão final):
@@ -266,12 +296,13 @@ No repositório:
 |---|---|---|---|
 | 0 | concluída | 2026-11-04 | Ambiente configurado via uv e dependências validadas. |
 | 1 | concluída | 2026-11-05 | 500 grafos semânticos e episódicos de A recuperados em `results/longmemeval_baseline_full`; 360 vazios confirmados. |
-| 2 | concluída | 2026-11-05 | Teste diagnóstico no item 400 (`workers=1`) gerou 9 nós semânticos com código oficial. Falha de concorrência comprovada nos 360 vazios de A. Ver `reports/analysis/R06_diagnostico_baseline_e_ruido_Bprime_Bv2_20261105.md`. |
-| 3 | concluída | 2026-11-05 | Baseline Fiel ($A^*$) concluída: 63,40% ACC geral (317/500); 100% dos grafos íntegros (0 vazios); `multi-session` atingiu 57,14% idêntico ao paper; $A^* \rightarrow B$ em KU tem +12 acertos líquidos ($p=0{,}0042$). Ver `reports/analysis/R03_reproducao_hela_fiel_500itens.md`. |
+| 2 | concluída | 2026-11-05 | Teste diagnóstico no item 400 (`workers=1`) gerou 9 nós semânticos com código oficial. Falha de execução comprovada nos 360 vazios de A; a causa (concorrência ou limite e cota da API) não foi isolada (Achado 11). Ver `reports/analysis/R06_diagnostico_baseline_e_ruido_Bprime_Bv2_20261105.md`. |
+| 3 | concluída | 2026-11-05 | Baseline Fiel ($A^*$) concluída: 63,40% ACC geral (317/500); 100% dos grafos íntegros (0 vazios); `multi-session` 57,14%, igual ao artigo só nessa categoria; $A^* \rightarrow B$ em KU +14/−2 ($p=0{,}0042$; Holm 0,025); total +11 ($p=0{,}28$). A\* recodificou itens até não restar grafo vazio (número de execuções não registrado). Ver `reports/analysis/R03_reproducao_hela_fiel_500itens.md`. |
 | 4 | concluída | 2026-11-05 | Piso de ruído medido com $B'$ (64,00% ACC, 36 discordantes [7,20%]; KU idêntico em 83,33% com 97,4% de estabilidade). |
 | 5 | concluída | 2026-11-04 | B0 = 64,20%. A→B0 +15 (p=0,11); B0→B +7 (p=0,45); KU B0→B +14/−0 (Holm p=0,0015); MS B0→B −7. `reports/analysis/R05_decomposicao_A_B0_B_20261104_205642.md`. |
 | 6 | concluída | 2026-11-05 | Estatística completa implementada com McNemar exato, IC 95% e correção de Holm em `compare_ablation.py`. |
-| — | concluída | 2026-11-05 | **Proposta $B_{\text{v2}}$ (Classificador Ontológico Sem Exemplos):** 64,80% ACC geral, $KU$ 79,49% ($p=0,0034$), $TR$ 57,89% (recorde), redução de regressões em $MS$. |
+| — | concluída (exploratória) | 2026-11-05 | **Proposta $B_{\text{v2}}$ (classificador reescrito após ver os erros de B):** 64,80%; KU B0→B_v2 +12/−1 ($p=0,0034$). Nenhuma diferença contra B supera o ruído (KU +1/−4, MS +11/−8, TR +11/−8). Ajustada no conjunto de teste (Achado 7). |
+| 10 | pendente | | Reavaliar B e B0 com `MAX_FLIPPED=3` e `KEYWORD_WEIGHT=0.7` para separar o custo em MS dos parâmetros (Achado 11). |
 | 7 | pendente | | Sensibilidade de λ, τ, θ. |
 | 8 | opcional | | Segundo dataset (LoCoMo). |
 | 8b | em andamento | 2026-11-05 | Passo 1 feito: o artigo não informa qual arquivo usou; os baselines são do S de cerca de 115 mil tokens (LightMem); o arquivo distribuído é oracle. Falta a issue aos autores e a execução no S oficial. Ver Achado 10. |

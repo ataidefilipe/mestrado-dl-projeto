@@ -444,6 +444,24 @@ def run_pipeline(
             "encoding_time_seconds": t_enc_total,
             "eval_time_seconds": t_eval_total,
             "per_type": per_type,
+            # Effective retrieval/classifier settings (defaults mirror HeLa-Mem's code
+            # and temporal_knowledge_memory.py), so runs can be compared with A*.
+            "params": {
+                "top_k": top_k,
+                "semantic_top_k": semantic_top_k,
+                "max_flipped": os.environ.get("HEBBIAN_MAX_FLIPPED", "5"),
+                "keyword_weight": os.environ.get("HEBBIAN_KEYWORD_WEIGHT", "0.5"),
+                "learning_rate": os.environ.get("HEBBIAN_LEARNING_RATE", "0.02"),
+                # The classifier only runs while encoding; eval-only runs inherit
+                # whatever prompt produced the memories in output_dir.
+                "classifier_prompt": (
+                    os.environ.get("TEMPORAL_CLASSIFIER_PROMPT", "v2")
+                    if stage in ("all", "encode") else "n/a (eval only)"
+                ),
+                "temporal_lambda": os.environ.get("TEMPORAL_LAMBDA", "0.6"),
+                "temporal_tau_seconds": os.environ.get("TEMPORAL_TAU_DECAY", str(60 * 86400)),
+                "supersede_sim_threshold": os.environ.get("TEMPORAL_SUPERSEDE_SIM_THRESHOLD", "0.35"),
+            },
             "results": eval_results,
         }
         sum_path = os.path.join(results_dir, "eval_summary.json")

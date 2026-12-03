@@ -66,6 +66,14 @@ Este documento reúne em um só lugar a origem do projeto, os conceitos necessá
 - geração e juiz usam `temperature=0.7`, sem repetições;
 - há 360 grafos semânticos vazios na baseline cuja causa ainda está em investigação.
 
+**Atualização em 05/11/2026** (Achado 11 da auditoria; Seções 10.6 e 12):
+
+- **A\*, baseline fiel:** com os parâmetros oficiais e sem grafos vazios, obteve **63,40%**. Os 360 grafos vazios de A eram falha de execução, de causa ainda não isolada.
+- **B', segunda rodada de B:** obteve 64,00% e repetiu o ganho em KU sobre a B0 (+14/−0). O ruído entre rodadas é de 36 das 500 respostas.
+- **Contra A\*:** B ganha em KU (+14/−2, Holm p = 0,025), mas não no total (+2,2 p.p., p = 0,28).
+- **Perda em MS contra A\*:** ainda não pode ser atribuída ao mecanismo temporal, porque a família B usou os parâmetros antigos (5 e 0,5).
+- **B_v2, classificador reescrito:** obteve 64,80%. Nenhuma diferença contra B supera o ruído, e ela foi ajustada olhando o conjunto de teste.
+
 ---
 
 ## 2. As regras do jogo: o que a disciplina exige
@@ -666,12 +674,13 @@ Relatório da terceira entrega com 65,60%, figuras em padrão IEEE e análise qu
 | single-session-user | 70 | — | **61 (87,14%)** | 56 (80,00%) | 60 (85,71%) | 58 (82,86%) | 56 (80,00%) |
 | **Total** | **500** | **65,40%** | **306 (61,20%)** | **317 (63,40%)** | **321 (64,20%)** | **328 (65,60%)** | **324 (64,80%)** |
 
-As colunas Δ estão em pontos percentuais (p.p.): a diferença simples entre duas porcentagens. O artigo reporta as três categorias de sessão única **agregadas** (78,85%). No agregado (n = 156): A = 75,64%, B0 = 78,21%, B = 79,49%.
+O artigo reporta as três categorias de sessão única **agregadas** (78,85%). No agregado (n = 156): A = 75,64%, A\* = 75,00%, B0 = 78,21%, B = 79,49%, B_v2 = 75,00%. A segunda rodada B' (não mostrada na tabela) teve 64,00% no total.
 
 **Como ler a tabela:**
 
-- **coluna Δ(B0−A):** o que a extração por sessão fez **sozinha**. Ajudou em quase tudo, **exceto** em *Knowledge Update*, onde piorou;
-- **coluna Δ(B−B0):** o que o mecanismo temporal fez **sozinho**. Ajudou muito em *Knowledge Update* e atrapalhou em *Multi-Session*.
+- **B0 − A:** o que a extração por sessão fez **sozinha**, comparada com a baseline original. Ajudou em quase tudo, **exceto** em *Knowledge Update*, onde piorou.
+- **B − B0:** o que o mecanismo temporal fez **sozinho**. Ajudou muito em *Knowledge Update* e atrapalhou em *Multi-Session*.
+- **A\*:** é a baseline fiel. A família B (B0, B, B_v2) **não** usa os mesmos parâmetros de recuperação que A\* (Seção 10.6). A diferença entre elas, especialmente em *Multi-Session*, mistura dois efeitos.
 
 ### 10.2 Decomposição do ganho e significância
 
@@ -721,6 +730,27 @@ O caso `01493427` mostra um fenômeno importante. A baseline A, que não tinha f
 - **Formato da resposta:** "quanto gastei com lavagem e estacionamento?" (gabarito $65). B listou "$15, $50" em vez de somar.
 - **Excesso de contexto em *Single-Session User*:** os fatos adicionais desviaram o modelo de detalhes que só estavam no diálogo bruto. Por exemplo, ele respondeu onde um cupom foi **recebido** ("email inbox") em vez de onde foi **usado** ("Target").
 
+### 10.6 Resultados de 05/11: baseline fiel, ruído e classificador v2
+
+Relatórios: [R03](../reports/analysis/R03_reproducao_hela_fiel_500itens.md) e [R06](../reports/analysis/R06_diagnostico_baseline_e_ruido_Bprime_Bv2_20261105.md). Revisão: Achado 11 da [auditoria](../reports/analysis/R05_auditoria_processo_20261104.md).
+
+| Comparação | Total | KU | MS | TR |
+|---|---|---|---|---|
+| A → A\* (baseline fiel) | +49/−38, p = 0,28 | +4/−8 | +23/−9, p = 0,020 | +15/−13 |
+| A\* → B | +48/−37, p = 0,28 | **+14/−2, p = 0,004 (Holm 0,025)** | +8/−19, p = 0,052 | +16/−13 |
+| B0 → B | +35/−28, p = 0,45 | **+14/−0, p = 0,0001** | +7/−14 | +8/−10 |
+| B0 → B' (2ª rodada de B) | +29/−30, p = 1,0 | **+14/−0, p = 0,0001** | +8/−13 | +5/−13 |
+| B → B' (ruído) | +14/−22, p = 0,24 | +1/−1 | +6/−4 | +3/−9 |
+| B → B_v2 | +27/−31, p = 0,69 | +1/−4 | +11/−8 | +11/−8 |
+
+**O que muda na leitura:**
+
+1. **O ganho em KU é robusto.** Ele se repete numa segunda rodada (B') e também aparece contra a baseline fiel.
+2. **Ruído:** entre duas rodadas idênticas, 36 das 500 respostas mudam. Em TR a variação chega a 6 acertos. Diferenças dessa ordem não podem ser interpretadas.
+3. **Parâmetros diferentes:** A\* usa `MAX_FLIPPED=3` e `KEYWORD_WEIGHT=0.7`, como os scripts oficiais. B, B0, B' e B_v2 usaram os valores padrão do código (5 e 0,5) e os grafos episódicos de A. Por isso a perda de B em MS contra A\* (76 → 65) **ainda não pode ser atribuída ao mecanismo temporal**. Para isso é preciso reavaliar B e B0 com os parâmetros oficiais (Etapa 10 do plano).
+4. **B_v2:** o novo prompt do classificador separa atributos de estado único (SUPERSEDES) de eventos que se acumulam (EXTENDS). Ele não mudou nada além do ruído e foi escrito depois de ver os erros no conjunto de teste, então só pode ser confirmado em outros dados. Os dois prompts podem ser escolhidos com `TEMPORAL_CLASSIFIER_PROMPT=v1|v2`.
+5. **Grafos vazios de A:** eram falha de execução, mas a causa não foi isolada. A proporção cresce ao longo da execução, de 22% para 100%, o que lembra limite de taxa ou cota da API mais do que concorrência entre threads.
+
 ---
 
 ## 11. Interpretação: o que os resultados dizem sobre a hipótese
@@ -735,6 +765,15 @@ O caso `01493427` mostra um fenômeno importante. A baseline A, que não tinha f
 | O ganho vem do score com 𝒱 ou das etiquetas no prompt? | **Não determinado.** A B0 remove os dois ao mesmo tempo | — |
 | B supera o artigo original? | Não é possível afirmar | Configuração e dados possivelmente diferentes |
 
+**Atualização em 05/11** (Seção 10.6):
+
+| Pergunta | Resposta | Grau de certeza |
+|---|---|---|
+| O ganho em KU se repete? | **Sim:** B' repete +14/−0 sobre a B0; contra A\*, +14/−2 | Evidência forte (nesta base oracle) |
+| B supera a baseline fiel A\* no total? | **Não demonstrado:** +2,2 p.p., p = 0,28 | Fato |
+| O custo em MS é do mecanismo temporal? | **Não determinado:** contra A\* há também diferença de parâmetros | Fator de confusão |
+| O classificador v2 corrige o custo? | **Não demonstrado:** nada supera o ruído; ajustado no teste | Fato |
+
 Em uma frase: **a validade temporal resolve o problema que se propôs a resolver (fatos desatualizados), mas o classificador de supersessão é agressivo demais e cria um problema novo em perguntas de contagem, que anula o ganho no total.**
 
 O resultado é mais informativo do que o "+4,40 p.p." original. Ele mostra **onde** o mecanismo funciona, **por que** falha onde falha, e aponta uma correção concreta. Também traz um achado que não estava previsto: **extrair mais fatos sem noção de validade pode piorar um sistema de memória**, como mostra a queda de A para B0 em KU.
@@ -748,15 +787,16 @@ A auditoria completa está em [reports/analysis/R05_auditoria_processo_20261104.
 | # | Achado | Situação |
 |---|---|---|
 | 1 | A baseline rodou com `MAX_FLIPPED` = 5 e `KEYWORD_WEIGHT` = 0,5, contra 3 e 0,7 nos scripts oficiais | **Resolvido em 05/11:** Baseline Fiel ($A^*$) executada rigorosamente com MAX_FLIPPED=3 e KEYWORD_WEIGHT=0,7 |
-| 2 | 360/500 grafos semânticos vazios em A; comprovada falha de execução por concorrência | **Resolvido em 05/11:** Baseline Fiel ($A^*$) executada com 100% dos grafos íntegros (0 vazios; 63,40% ACC; multi-session reproduziu exatamente os 57,14% do artigo ACL 2026) |
+| 2 | 360/500 grafos semânticos vazios em A; falha de execução comprovada, causa não isolada (concorrência ou limite e cota da API) | **Contornado em 05/11:** A\* sem grafos vazios (63,40%), recodificando itens até não restar vazio. MS = 57,14%, igual ao artigo só nessa categoria |
 | 3 | A recodificação dos itens 100–199 (64,60% → 65,60%) não estava documentada | Documentada no Draft 2 e no notebook 02 |
-| 4 | Fatores de confusão entre A e B | **Resolvido** pela ablação B0 e validado na Proposta $B_{\text{v2}}$ (sem exemplos de prompt) |
-| 5 | `temperature=0.7` na geração e no juiz, sem repetições | **Resolvido em 05/11:** piso de ruído medido com $B'$ (7,20% de discordância geral; KU com 97,4% de estabilidade, idêntico em 83,33%) |
+| 4 | Fatores de confusão entre A e B | **Resolvido** pela ablação B0 (B0 → B). A comparação A\* → B tem um novo fator de confusão: parâmetros de recuperação (Achado 11) |
+| 5 | `temperature=0.7` na geração e no juiz, sem repetições | **Resolvido em 05/11:** ruído medido com B' (36/500 respostas mudam; KU 2/78, TR 12/133) |
 | 6 | Faltavam IC, tamanho de efeito e correção para múltiplas comparações | **Resolvido** (IC 95%, Holm) |
-| 7 | Risco de ajustar hiperparâmetros no conjunto de teste | Regra fixada: sensibilidade sem seleção |
+| 7 | Risco de ajustar hiperparâmetros no conjunto de teste | Regra fixada: sensibilidade sem seleção. **A B_v2 violou essa regra** (prompt reescrito após ver os erros no teste), então é tratada como exploratória |
 | 8 | Só um dataset (a diretriz pede mais de um) | Pendente (LoCoMo planejado) |
 | 9 | Reprodutibilidade (requirements desatualizado, `tests/` vazio, semântica de A não versionada) | Parcialmente pendente |
 | 10 | O arquivo de dados só tem as sessões de evidência (variante *oracle*) | Fontes verificadas em 05/11: o README do HeLa-Mem chama o arquivo de LongMemEval-S, mas os baselines do artigo são do S de cerca de 115 mil tokens; falta perguntar aos autores e avaliar no S oficial |
+| 11 | Revisão de 05/11: A\* → B mistura parâmetros; causa dos vazios de A não isolada; A\* recodificou até não haver vazios; B_v2 ajustada no teste; prompt da B havia sido sobrescrito | Registrado. Prompt selecionável (`TEMPORAL_CLASSIFIER_PROMPT`); reavaliação de B e B0 com os parâmetros oficiais pendente (Etapa 10) |
 
 **Por que o Achado 2 importa tanto.** Se os 360 grafos vazios forem falha de execução, a baseline A ficou artificialmente fraca, porque respondeu sem a memória semântica em 72% das questões. Nesse caso:
 
@@ -764,6 +804,8 @@ A auditoria completa está em [reports/analysis/R05_auditoria_processo_20261104.
 - parte do ganho A → B0 seria "fazer a extração funcionar", e não "extrair por sessão".
 
 **A ablação B0 não resolve isso.** Ela isola o mecanismo temporal (B0 → B), mas não diz como seria uma baseline sem falhas.
+
+*Atualização em 05/11:* a A\* respondeu a essa pergunta: 63,40%, contra 61,20% de A. O ganho veio sobretudo de MS (+23/−9). Contra A\*, B mantém o ganho em KU, mas a diferença total não é significativa (Seção 10.6).
 
 Outras limitações:
 
@@ -779,9 +821,9 @@ O plano completo, com comandos e critérios de conclusão, está em [docs/plano_
 
 | Prioridade | Passo | Por quê | Custo |
 |---|---|---|---|
-| 1 | **Ajustar o classificador** para separar estados que se excluem (SUPERSEDES) de eventos que se acumulam (EXTENDS) | É a causa medida das regressões em *Multi-Session* | Médio (recodificar a semântica) |
-| 2 | **Rodar B'** (repetir B) | Saber quanto das diferenças é ruído do juiz (Seção 3.12) | Baixo |
-| 3 | **Investigar os 360 grafos vazios de A:** recuperar os arquivos originais ou recodificar 20 itens com `--workers 1` | Se for falha, a baseline está subestimada e precisa ser refeita (A*) | Baixo; alto se precisar de A* |
+| 1 | **Reavaliar B e B0 com `MAX_FLIPPED=3` e `KEYWORD_WEIGHT=0.7`** (Etapa 10 do plano) | Separar o custo em MS dos parâmetros de recuperação, para que a comparação com A\* seja limpa | Baixo (só avaliação) |
+| 2 | ~~Ajustar o classificador~~ (feito: B_v2, exploratória) / ~~Rodar B'~~ (feito) / ~~A\*~~ (feito) | Seção 10.6 | — |
+| 3 | **Registrar a execução da A\*** (quantas rodadas, quantos itens recodificados) e, se houver logs de A, a causa dos grafos vazios | Reprodutibilidade (Achado 11) | Baixo |
 | 4 | **Separar etiquetas de 𝒱:** variantes "só etiquetas" e "só 𝒱" | Saber qual componente produz o ganho em KU | Baixo |
 | 5 | **Sensibilidade de λ, τ e θ**, reportada sem escolher a configuração pelo resultado | Classificar o resultado como robusto ou sensível | Médio |
 | 6 | **Avaliação no LongMemEval-S completo** (~40 sessões por questão), começando por uma amostra | Testar o mecanismo em meio a sessões de distração | Alto |

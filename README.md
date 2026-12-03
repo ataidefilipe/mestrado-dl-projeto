@@ -1651,12 +1651,13 @@ Isso está alinhado com o que as diretrizes pedem: evolução clara, experimento
 | **6. Executar proposta** | ✅ **CONCLUÍDO** | 500 itens completos avaliados sob a Proposta B: **65.60% ACC overall** (+4.40 p.p. vs. Baseline A) |
 | **7. Comparação A/B** | ✅ **CONCLUÍDO** | Análise pareada por teste exato de McNemar ($p = 0.0115$ unilateral, $p = 0.0230$ bilateral, +22 acertos líquidos) |
 | **8. Ablação B0** | ✅ **CONCLUÍDO** | Condição B0 executada (**64.20% ACC**): isolamento rigoroso entre efeito da extração por sessão e efeito temporal (`reports/analysis/R05_decomposicao_A_B0_B_20261104_205642.md`) |
-| **9. Análise qualitativa** | ✅ **CONCLUÍDO** | Validação cabal da hipótese: $B_0 \rightarrow B$ em `knowledge-update` saltou de 65.38% para **83.33%** (+14 acertos líquidos, 0 regressões) |
+| **9. Análise qualitativa** | ✅ **CONCLUÍDO** | Hipótese suportada em KU (não no total): $B_0 \rightarrow B$ em `knowledge-update` saltou de 65.38% para **83.33%** (+14 acertos líquidos, 0 regressões) |
 | **10. Auditoria R05** | ✅ **CONCLUÍDO** | Auditoria metodológica e identificação dos 10 achados operacionais (`reports/analysis/R05_auditoria_processo_20261104.md`) |
 | **11. Medição de ruído (B')** | ✅ **CONCLUÍDO** | Reavaliação $B'$ nos 500 itens sob `temperature=0.7`: ruído de 7,20% no overall; KU idêntico em **83,33%** com 97,4% de estabilidade |
-| **12. Proposta B_v2 (Ontológica)** | ✅ **CONCLUÍDO** | Prompt ontológico sem exemplos de domínio: **64,80% ACC**, KU com **79,49%** ($p=0{,}0034$ vs $B_0$), TR atinge recorde de **57,89%** |
-| **13. Diagnóstico de Baseline A** | ✅ **CONCLUÍDO** | Item 400 extraiu 9 nós com `workers=1`, refutando brevidade de diálogo e provando concorrência silenciosa na baseline A original |
-| **14. Baseline Fiel A*** | ✅ **CONCLUÍDO** | Baseline oficial restaurada com 100% dos grafos íntegros: **63,40% ACC** (317/500); `multi-session` reproduziu exatamente os **57,14%** do paper ACL 2026; confirmação causal em KU ($A^* \rightarrow B$ com $p=0{,}0042$) (`reports/analysis/R03_reproducao_hela_fiel_500itens.md`) |
+| **12. Proposta B_v2 (Ontológica)** | ✅ **CONCLUÍDO (exploratória)** | Prompt reescrito após ver os erros de B no teste: **64,80% ACC**, KU **79,49%** ($p=0{,}0034$ vs $B_0$). Nenhuma diferença contra B supera o ruído |
+| **13. Diagnóstico de Baseline A** | ✅ **CONCLUÍDO** | Item 400 extraiu 9 nós com `workers=1`: os grafos vazios eram falha de execução, não brevidade do diálogo. Causa (concorrência ou limite e cota da API) não isolada |
+| **14. Baseline Fiel A*** | ✅ **CONCLUÍDO** | **63,40% ACC** (317/500), sem grafos vazios; `multi-session` = 57,14%, igual ao artigo só nessa categoria; KU $A^* \rightarrow B$ +14/−2 ($p=0{,}0042$); total +2,2 p.p. ($p=0{,}28$) (`reports/analysis/R03_reproducao_hela_fiel_500itens.md`) |
+| **15. Parâmetros da família B** | ⏳ **PENDENTE** | Reavaliar B e B0 com `MAX_FLIPPED=3` e `KEYWORD_WEIGHT=0.7`, os mesmos de A\* (Etapa 10 do plano R05) |
 
 ---
 # 20. Resultados Consolidados da Reprodução da Baseline (Etapa 2)
@@ -1760,19 +1761,28 @@ O estudo de ablação $B_0$ revelou uma dinâmica teórica fundamental para a di
 3. **Resposta à Pergunta de Pesquisa:**
    > *A representação explícita da validade e da supersessão temporal de fatos melhora uma memória associativa hebbiana em tarefas de atualização de conhecimento e raciocínio temporal?*
 
-   **Sim.** A evidência experimental demonstra que a memória associativa hebbiana pura é insuficiente para lidar com a mutabilidade do conhecimento em diálogos de longo prazo, sendo a modelagem explícita de validade e supersessão indispensável para eliminar a interferência de memórias obsoletas e guiar a geração factual correta.
+   **Em atualização de conhecimento, sim; no total, não demonstrado.**
+   - Em KU, o mecanismo temporal corrige 14 questões sem regressões sobre a $B_0$. O resultado se repete numa segunda rodada (B') e também aparece contra a baseline fiel $A^*$ (+14/−2).
+   - No total, o ganho sobre $A^*$ (+2,2 p.p.) não é significativo.
+   - Em `multi-session` há uma perda cuja causa ainda não foi separada dos parâmetros de recuperação.
+   - Em raciocínio temporal não há efeito distinguível do ruído.
+   - Os resultados valem para o arquivo distribuído com o HeLa-Mem, que contém só as sessões de evidência (equivalente ao oracle).
+   - Detalhes: Achado 11 de [`R05`](reports/analysis/R05_auditoria_processo_20261104.md).
 
 ---
 
-# 24. Diagnóstico Empírico da Baseline A (Achado 2: Falha Silenciosa de Concorrência)
+# 24. Diagnóstico Empírico da Baseline A (Achado 2: Falha Silenciosa de Execução)
 
 Durante a auditoria de processo documentada no relatório [`R05`](reports/analysis/R05_auditoria_processo_20261104.md), constatou-se que **360 dos 500 grafos de memória semântica da Baseline A original estavam completamente vazios**. 
 
 Investigações detalhadas documentadas no relatório [`R06`](reports/analysis/R06_diagnostico_baseline_e_ruido_Bprime_Bv2_20261105.md) revelaram a causa-raiz:
 1. **Hipótese Inicial (Refutada):** Supunha-se inicialmente que os grafos estavam vazios porque as conversas não atingiam o buffer mínimo de 10 turnos exigido pelo HeLa-Mem. No entanto, os itens dos blocos finais (como [400:450], onde 100% dos grafos estavam vazios) continham em média 23,5 turnos de diálogo.
 2. **Comprovação Experimental:** Submeteu-se o item 400 (`eac54adc`) ao pipeline oficial de codificação do HeLa-Mem (`encode_single_item`) com execução estritamente sequencial (`workers=1`). O código oficial extraiu **9 nós semânticos de alta qualidade** e atualizou o perfil de usuário.
-3. **Mecanismo da Falha:** No código original do HeLa-Mem, a rotina `process_incremental_buffer` encapsula chamadas em bloco `try...except Exception as e: print(...)`. Em ambiente paralelo multithreaded no Windows, concorrência no carregamento e inferência de modelos locais de embedding e chamadas de API geraram exceções silenciosas, levando ao descarte silencioso de 72% dos grafos semânticos.
-4. **Implicação Metodológica:** A Baseline A original (61,20%) estava artificialmente subestimada em relação ao seu potencial nominal. Para garantir integridade científica irrefutável na dissertação, foi estabelecida a execução da **Baseline Fiel ($A^*$)** com parâmetros oficiais (`MAX_FLIPPED=3`, `KEYWORD_WEIGHT=0.7`, `BUFFER_SIZE=10`) em modo sequencial/controlado em `results/longmemeval_baseline_fiel/`.
+3. **Mecanismo da Falha (causa não isolada):** no código original do HeLa-Mem, a rotina `process_incremental_buffer` encapsula as chamadas em `try...except Exception as e: print(...)`, então qualquer exceção deixa o grafo vazio sem interromper a execução. Duas causas são compatíveis com os dados:
+   - **Concorrência entre threads** no carregamento do modelo de embedding.
+   - **Limite de taxa ou cota da API.** Esta é favorecida por dois fatos: a proporção de vazios cresce de 22% no primeiro bloco de 50 itens para 98–100% nos últimos, e a A\* rodou em paralelo (`workers=2`) sem vazios.
+   - Um único item rodado com `workers=1` não distingue as duas.
+4. **Implicação Metodológica:** a Baseline A original (61,20%) estava subestimada. Foi executada a **Baseline Fiel ($A^*$)** com os parâmetros oficiais (`MAX_FLIPPED=3`, `KEYWORD_WEIGHT=0.7`, `BUFFER_SIZE=10`) em `results/longmemeval_baseline_fiel/`. Os itens com grafo vazio foram recodificados até não restar nenhum.
 
 ---
 
@@ -1781,25 +1791,26 @@ Investigações detalhadas documentadas no relatório [`R06`](reports/analysis/R
 ### 25.1 Medição do Piso de Ruído do Avaliador ($B \times B'$)
 Para verificar se os ganhos observados na Proposta B decorriam de variância aleatória do LLM sob `temperature=0.7` na geração e no juiz (`gpt-4o-mini`), foi executada uma réplica independente completa ($B'$, documentada em `results/longmemeval_temporal_full/eval_results_b_rerun/` e no relatório [`R06`](reports/analysis/R06_diagnostico_baseline_e_ruido_Bprime_Bv2_20261105.md)):
 - **Acurácia Geral:** $B = 65{,}60\%$ (328/500) vs $B' = 64{,}00\%$ (320/500), com 36 pares discordantes (7,20% de ruído) e teste de McNemar bilateral $p = 0{,}2430$ (sem diferença estatisticamente significativa entre réplicas).
-- **Estabilidade em `knowledge-update`:** Ambas as execuções obtiveram **rigorosamente a mesma acurácia: 83,33% (65/78)**, com apenas 2 itens oscilando (+1 / -1), o que representa **97,44% de estabilidade factual**. Como o salto causal da introdução da temporalidade sobre $B_0$ é de $+14$ acertos líquidos, a magnitude do efeito é **mais de 7 vezes superior ao ruído estocástico**, provando a solidez da hipótese.
+- **Estabilidade em `knowledge-update`:** Ambas as execuções obtiveram **rigorosamente a mesma acurácia: 83,33% (65/78)**, com apenas 2 itens oscilando (+1 / -1), o que representa **97,44% de estabilidade factual**. A réplica $B'$ também tem +14/−0 sobre $B_0$ em KU, então o efeito em KU não é explicado pelo ruído. Em outras categorias o ruído é maior: entre B e B' mudam 12 respostas de TR e 10 de MS.
 
-### 25.2 Proposta $B_{\text{v2}}$: Eliminação de Viés de Prompt e Generalização Ontológica
-Na versão inicial da Proposta B, o classificador continha exemplos específicos de domínio no prompt de classificação de relação temporal. Para eliminar qualquer risco de direcionamento (*prompt biasing* ou vazamento de casos de teste), formulou-se a **Proposta $B_{\text{v2}}$**, na qual todos os exemplos de domínio foram removidos e substituídos pela fundamentação lógica formal do *Event Calculus*:
+### 25.2 Proposta $B_{\text{v2}}$: classificador ontológico (exploratória)
+Na versão inicial da Proposta B, o prompt do classificador continha exemplos específicos de domínio. Na **Proposta $B_{\text{v2}}$**, esses exemplos foram substituídos pela distinção do *Event Calculus* entre estados e eventos. O novo prompt ainda lista atributos ilustrativos. Ele foi escrito **depois** de analisar as perdas de B em `multi-session` nas mesmas 500 questões, então a B_v2 é uma variante escolhida com base no teste. Os dois prompts podem ser selecionados com `TEMPORAL_CLASSIFIER_PROMPT=v1|v2`.
 - `SUPERSEDES`: Restrito a transições de atributos unívocos ou estados mutuamente exclusivos de uma entidade (endereço atual, estado civil, empregador, preferência ativa), onde o fato anterior deixa de ser verdadeiro no presente.
 - `EXTENDS`: Eventos históricos independentes, ações pretéritas, experiências, compras/transações ou coexistência de entidades, que permanecem permanentemente verdadeiros no histórico temporal.
 
 **Resultados de $B_{\text{v2}}$ nos 500 itens (`results/longmemeval_temporal_v2/`):**
 - **Acurácia Geral:** **64,80%** (324/500).
 - **`knowledge-update`:** Atingiu **79,49%** (62/78), mantendo ganho estatisticamente significante de $+11$ acertos líquidos sobre a ablação $B_0$ ($p = 0{,}0034$).
-- **`temporal-reasoning`:** Atingiu o **recorde histórico do projeto de 57,89%** (77/133 acertos).
-- **Redução de Over-supersession em `multi-session`:** As regressões sobre $B_0$ caíram de 14 para 10, recuperando questões de contagem cumulativa que haviam sido erroneamente atenuadas na versão anterior.
+- **`temporal-reasoning`:** 57,89% (77/133), contra 76 da $B_0$ e 74 de B. É uma diferença menor que a variação entre B e B' (6 acertos).
+- **`multi-session`:** as regressões sobre $B_0$ caíram de 14 para 10, mas B → B_v2 em MS (+11/−8, p = 0,65) está dentro do ruído.
+- **Conclusão:** nenhuma diferença entre B e B_v2 é distinguível do ruído. Para confirmar a B_v2, é preciso avaliá-la em dados não usados no desenvolvimento.
 
 ---
 
-# 26. Resultados Consolidados da Baseline Fiel ($A^*$) e Confirmação Causal da Hipótese
+# 26. Resultados Consolidados da Baseline Fiel ($A^*$)
 
 Para sanar em definitivo as limitações identificadas na auditoria de integridade metodológica [`R05`](reports/analysis/R05_auditoria_processo_20261104.md) e no diagnóstico [`R06`](reports/analysis/R06_diagnostico_baseline_e_ruido_Bprime_Bv2_20261105.md), foi executada a **Baseline Fiel ($A^*$)** nos 500 itens do LongMemEval-S:
-1. **Controle de Concorrência e Integridade Total:** Executada via [`src/analysis/run_baseline_fiel.py`](src/analysis/run_baseline_fiel.py) com controle estrito de workers (`workers=2`), garantindo **100% de grafos semânticos preenchidos (0 de 500 vazios)** e extração de 4.978 nós semânticos nominais.
+1. **Integridade dos grafos:** executada via [`src/analysis/run_baseline_fiel.py`](src/analysis/run_baseline_fiel.py) com `workers=2`, terminou com **0 de 500 grafos semânticos vazios** e 4.978 nós. O script recodifica, a cada execução, os itens com grafo vazio. O número de execuções não foi registrado.
 2. **Conformidade Estrita com os Scripts Oficiais:** Aplicação rigorosa dos hiperparâmetros dos scripts oficiais do HeLa-Mem (`HEBBIAN_MAX_FLIPPED=3`, `HEBBIAN_KEYWORD_WEIGHT=0.7`, `HEBBIAN_TOP_K=15`, `HEBBIAN_SEMANTIC_TOP_K=5`, `HEBBIAN_LEARNING_RATE=0.02`, `HEBBIAN_TAU=1e7`, `HEBBIAN_KNOWLEDGE_BUFFER_SIZE=10`).
 
 ### 26.1 Tabela Comparativa Geral Consolidada ($N = 500$)
@@ -1810,20 +1821,23 @@ Para sanar em definitivo as limitações identificadas na auditoria de integrida
 | `multi-session` | 133 | 57,14% | 46,62% (62) | **57,14% (76)** | 54,14% (72) | 48,87% (65) | 51,13% (68) |
 | `single-session-assistant` | 56 | — | 87,50% (49) | **91,07% (51)** | 89,29% (50) | 92,86% (52) | 87,50% (49) |
 | `single-session-preference` | 30 | — | 26,67% (8) | **33,33% (10)** | 40,00% (12) | 46,67% (14) | 40,00% (12) |
-| `single-session-user` | 70 | 78,85% | 87,14% (61) | **80,00% (56)** | 85,71% (60) | 82,86% (58) | 80,00% (56) |
+| `single-session-user` | 70 | — | 87,14% (61) | **80,00% (56)** | 85,71% (60) | 82,86% (58) | 80,00% (56) |
+| *sessão única agregada* | 156 | 78,85% | 75,64% (118) | 75,00% (117) | 78,21% (122) | 79,49% (124) | 75,00% (117) |
 | `temporal-reasoning` | 133 | 50,38% | 51,88% (69) | **53,38% (71)** | 57,14% (76) | 55,64% (74) | **57,89% (77)** |
 | **OVERALL** | **500** | **65,40%** | **61,20% (306)** | **63,40% (317)** | **64,20% (321)** | **65,60% (328)** | **64,80% (324)** |
 
-### 26.2 Principais Descobertas e Confirmação Causal
+### 26.2 Principais Descobertas
 
-1. **Reprodução Milimétrica de `multi-session`:** Na Baseline A inicial (com 72% de grafos vazios), a acurácia em `multi-session` era de 46,62%. Com a restauração completa dos grafos semânticos e a utilização do peso de palavras-chave oficial (`KEYWORD_WEIGHT=0.7`), a acurácia saltou para **57,14% (76/133)**, coincidindo exatamente com os **57,14%** reportados na Tabela 6 do artigo oficial HeLa-Mem.
+1. **`multi-session`:** na Baseline A inicial (com 72% de grafos vazios), a acurácia em `multi-session` era de 46,62%. Com os grafos restaurados e o peso de palavras-chave oficial (`KEYWORD_WEIGHT=0.7`), subiu para **57,14% (76/133)**, igual aos 57,14% da Tabela 7 do artigo. A igualdade em uma categoria é coincidência. Nas demais, A\* difere do artigo (KU 67,95 contra 78,21; total 63,40 contra 65,40).
 2. **O Mecanismo de Interferência Factual em `knowledge-update`:**
    - Tanto na Baseline Fiel $A^*$ (67,95%) quanto na Ablação $B_0$ (65,38%), a disponibilidade de fatos semânticos densos sem modelagem de validade temporal provoca confusão no modelo gerador, que recebe fatos obsoletos e recentes sem distinção de vigência.
    - A introdução da validade temporal e supersessão nas Propostas $B$ (83,33%) e $B_{\text{v2}}$ (79,49%) desfaz essa interferência.
    - No teste pareado exato de McNemar contra a Baseline Fiel ($A^*$):
      - **$A^* \rightarrow B$:** $+14$ ganhos e apenas $2$ regressões (saldo: $+12$ acertos líquidos), com significância estatística de **$p = 0{,}0042$**.
      - **$A^* \rightarrow B_{\text{v2}}$:** $+10$ ganhos e apenas $1$ regressão (saldo: $+9$ acertos líquidos), com significância estatística de **$p = 0{,}0117$**.
-3. **Validade Científica Inquestionável:** A hipótese de pesquisa da dissertação encontra respaldo estatístico rigoroso ($p < 0{,}01$ e $p < 0{,}05$) tanto em relação à ablação controlada ($B_0$) quanto em relação à reprodução fiel da baseline oficial ($A^*$).
+   - Com correção de Holm sobre as 6 categorias: $A^* \rightarrow B$ em KU p = 0,025 (significativo); $A^* \rightarrow B_{\text{v2}}$ em KU p = 0,070 (não significativo).
+3. **Alcance da conclusão:** a hipótese é suportada em `knowledge-update`, contra a ablação $B_0$ e contra $A^*$. **Não** é suportada no total ($A^* \rightarrow B$: +2,2 p.p., p = 0,28).
+4. **Fator de confusão pendente:** B, B0 e B_v2 rodaram com `MAX_FLIPPED=5` e `KEYWORD_WEIGHT=0.5`, os padrões do código, e com os grafos episódicos de A. A\* usa 3 e 0,7. A perda de B em `multi-session` contra A\* (76 → 65) só poderá ser atribuída ao mecanismo temporal depois de reavaliar B e B0 com os parâmetros oficiais (Etapa 10 de [`docs/plano_resolucao_R05.md`](docs/plano_resolucao_R05.md)).
 
 ---
 

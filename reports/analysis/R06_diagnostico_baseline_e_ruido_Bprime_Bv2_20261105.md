@@ -4,23 +4,31 @@
 **Autor:** Filipe Augusto de Ataide Barbosa  
 **Contexto:** Resolução dos achados da Auditoria R05 e execução dos passos prioritários do projeto.
 
+> **Nota de revisão (2026-11-05, Achado 11 da auditoria R05):** as contagens e os p-valores deste relatório foram recalculados e conferem. Foram corrigidas três interpretações:
+> 1. A causa dos grafos vazios de A não está determinada. Houve falha de execução, mas não há prova de que tenha sido concorrência.
+> 2. As diferenças entre B_v2 e B (e a TR de B_v2 contra a B0) estão dentro do ruído medido.
+> 3. A B_v2 foi desenhada depois de observar os erros de B no próprio conjunto de teste e deve ser tratada como exploratória.
+
 ---
 
 ## 1. Resumo Executivo
 
 Este relatório consolida três avanços metodológicos determinantes para a dissertação:
 
-1. **Resolução Definitiva dos 360 Grafos Vazios da Baseline A (Achado 2):**  
-   Um teste diagnóstico com o código oficial do HeLa-Mem (`workers=1`) no item 400 (`eac54adc`) — pertencente ao bloco [400:450] onde 100% dos grafos da baseline original estavam vazios — extraiu **9 nós semânticos com sucesso**. Isso comprova empiricamente que os 360 grafos vazios da Baseline A inicial (61,20%) resultaram de **falha silenciosa de concorrência em multithreading** (exceções engolidas durante concorrência de modelo/API), subestimando a baseline original. A geração da **Baseline Fiel ($A^*$)** torna-se, portanto, mandatória.
+1. **Os 360 grafos vazios da Baseline A foram falha de execução (Achado 2):**  
+   Um teste com o código oficial do HeLa-Mem (`workers=1`) no item 400 (`eac54adc`), do bloco [400:450] em que 100% dos grafos da baseline original estavam vazios, extraiu **9 nós semânticos**. Depois, a A\* obteve 0 grafos vazios nos 500 itens. Fica demonstrado que os grafos vazios **não** são consequência do método: houve falha de execução, e a Baseline A estava subestimada. **A causa exata não está determinada.**
+   - A A\* também rodou em paralelo (`workers=2`) sem nenhum grafo vazio.
+   - A proporção de vazios cresce ao longo da execução (22% no primeiro bloco, 98–100% nos três últimos).
+   - Esse padrão combina mais com limite de taxa ou esgotamento de cota da API do que com conflito entre threads.
 
 2. **Medição do Piso de Ruído Estocástico ($B \times B'$):**  
-   A reavaliação completa de $B$ nos 500 itens sob `temperature=0.7` registrou uma discordância geral de **7,20% (36 itens)** entre réplicas independentes ($B = 65,60\%$ vs $B' = 64,00\%$; McNemar bilateral $p = 0{,}2430$). Em **`knowledge-update`**, a acurácia foi **rigorosamente idêntica (83,33%, 65/78)** em ambas as execuções, com apenas 2 itens discordantes (estabilidade de 97,4%). O ganho do mecanismo temporal sobre $B_0$ (+14 acertos) é **mais de 7 vezes maior** que a margem de ruído, comprovando que o salto em $KU$ é um efeito causal real e robusto.
+   A reavaliação completa de $B$ nos 500 itens sob `temperature=0.7` registrou uma discordância geral de **7,20% (36 itens)** entre réplicas independentes ($B = 65,60\%$ vs $B' = 64,00\%$; McNemar bilateral $p = 0{,}2430$). Em **`knowledge-update`**, a acurácia foi **rigorosamente idêntica (83,33%, 65/78)** em ambas as execuções, com apenas 2 itens discordantes (estabilidade de 97,4%). A segunda rodada B' reproduz o ganho sobre $B_0$ em KU (+14/−0, p = 0,0001). O efeito do mecanismo temporal em KU, portanto, **não é explicado pelo ruído de geração e julgamento**. A $B_0$ foi executada uma única vez, então o ruído do lado da $B_0$ não foi medido.
 
-3. **Validação da Proposta $B_{\text{v2}}$ (Prompt Ontológico Sem Exemplos):**  
-   O classificador temporal foi reescrito sem nenhum exemplo de domínio (eliminando riscos de direcionamento/contaminação de prompt), ancorando-se exclusivamente na distinção formal de *Event Calculus*:
+3. **Proposta $B_{\text{v2}}$ (prompt ontológico, exploratória):**  
+   O classificador temporal foi reescrito sem os exemplos de domínio do prompt anterior (como "mover um item para outro local"). O novo texto se apoia na distinção de *Event Calculus* entre estados e eventos, mas ainda lista atributos ilustrativos (local, empregador, estado civil, plano em andamento). A reescrita foi feita **depois** de analisar as perdas de B em MS nas mesmas 500 questões. Por isso a B_v2 é uma variante escolhida com base no teste (Achado 7 da auditoria) e não um resultado confirmatório:
    - `SUPERSEDES`: restrito a transições de estado de atributos únicos/mutuamente exclusivos.
    - `EXTENDS`: eventos independentes, transações, ações históricas e itens coexistentes.  
-   Nos 500 itens, $B_{\text{v2}}$ alcançou **64,80% de acurácia geral**, manteve o salto em `knowledge-update` (**79,49%**, $+11$ acertos sobre $B_0$, $p = 0{,}0034$), atingiu **recorde histórico em `temporal-reasoning` (57,89%)** e reduziu as regressões em `multi-session` de 14 para 10, corrigindo contagens cumulativas (como o caso `c2ac3c61`, que passou a acertar *"five courses"*).
+   Nos 500 itens, $B_{\text{v2}}$ alcançou **64,80% de acurácia geral**, manteve o salto em `knowledge-update` (**79,49%**, $+11$ acertos sobre $B_0$, $p = 0{,}0034$), teve 57,89% em `temporal-reasoning` (77 contra 76 da $B_0$) e reduziu as regressões em `multi-session` de 14 para 10 (exemplo: `c2ac3c61` passou a acertar *"five courses"*). **Nenhuma dessas diferenças supera o ruído medido.** Entre B e B' a TR varia 6 questões e 10 respostas de MS mudam. Comparada diretamente com B, a B_v2 tem KU +1/−4, MS +11/−8 e TR +11/−8, todos com p > 0,37.
 
 ---
 
@@ -55,7 +63,7 @@ O item 400 (`eac54adc`) foi submetido à função `encode_single_item` oficial d
   - `User is using QuickBooks for accounting... (Date: March 1, 2023)`
   - `User is creating a lead magnet checklist... (Date: March 1, 2023)`
 
-**Conclusão Metodológica:** A hipótese de que o HeLa-Mem oficial gerava grafos vazios por brevidade das conversas foi **rejeitada**. Os grafos vazios decorreram de falhas concorrentes silenciosas nos workers paralelos. Portanto, a **Baseline Fiel ($A^*$)** é indispensável para restaurar a integridade da baseline sem modificações da disciplina.
+**Conclusão Metodológica:** A hipótese de que o HeLa-Mem oficial gerava grafos vazios por brevidade das conversas foi **rejeitada**. Os grafos vazios decorreram de falhas silenciosas de execução, cuja causa (concorrência entre threads ou limite e cota da API) não foi isolada: um único item rodado com `workers=1` não distingue as duas hipóteses. Portanto, a **Baseline Fiel ($A^*$)** é indispensável para restaurar a integridade da baseline sem modificações da disciplina.
 
 ---
 
@@ -89,7 +97,7 @@ A Proposta $B$ foi reavaliada de ponta a ponta sobre os mesmos 500 grafos já co
 
 ---
 
-## 4. Avaliação da Proposta $B_{\text{v2}}$ (Classificador Ontológico Sem Exemplos)
+## 4. Avaliação da Proposta $B_{\text{v2}}$ (Classificador Ontológico, exploratória)
 
 ### 4.1 Formulação do Classificador Generalizado
 Para eliminar qualquer viés de indução (direcionamento de prompt), removeu-se qualquer menção a domínios específicos. As diretrizes passaram a operar sob a lógica ontológica de *Event Calculus*:
@@ -120,9 +128,10 @@ GUIDELINES:
 | **OVERALL** | **500** | **61.20% (306)** | **64.20% (321)** | **65.60% (328)** | **64.80% (324)** | **+3 (+32 / -29)** | $p = 0{,}7982$ |
 
 ### 4.3 Principais Conclusões de $B_{\text{v2}}$
-1. **Confirmação Estatística em `knowledge-update`:** A hipótese de pesquisa permanece **fortemente suportada** em $KU$ com $p = 0{,}0034$ (12 ganhos e apenas 1 regressão sobre $B_0$).
-2. **Mitigação da *Over-supersession*:** Em `multi-session`, as regressões caíram de 14 para 10, recuperando questões que somam fatos cumulativos em plataformas ou períodos distintos.
-3. **Novo Patamar em `temporal-reasoning`:** Acurácia máxima de 57,89% (77 acertos), superando todas as condições anteriores.
+1. **`knowledge-update`:** o ganho sobre $B_0$ se mantém com o novo prompt: 12 ganhos e 1 perda, p = 0,0034 (Holm sobre 6 categorias: 0,021).
+2. **`multi-session`:** as perdas sobre $B_0$ caíram de 14 para 10, mas a diferença entre B e B_v2 em MS (+11/−8, p = 0,65) está dentro do ruído. Não há evidência de que o novo prompt reduza a supersessão excessiva.
+3. **`temporal-reasoning`:** 77 acertos contra 76 da $B_0$ e 74 de B. A variação entre B e B' na mesma categoria é de 6 questões, então não é um patamar novo.
+4. **Status:** a B_v2 foi desenhada após inspecionar os erros no conjunto de teste. Para ser confirmatória, precisa ser avaliada em dados não usados no desenvolvimento (por exemplo, LongMemEval-S oficial ou LoCoMo).
 
 ---
 
