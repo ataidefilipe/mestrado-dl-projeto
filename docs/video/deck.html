@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Validade temporal e supersessão de fatos — vídeo final</title>
+<style>
+  :root {
+    --paper: #fbfaf7; --ink: #1b2430; --muted: #5b6675; --rule: #d9dee5;
+    --blue: #2b5c8a; --green: #1d7a4f; --gray: #8a939e; --orange: #d9622b; --red: #b8322f;
+    --green-soft: #e3f1e9; --red-soft: #f7e3e2; --blue-soft: #e4ecf4; --gray-soft: #eef0f2; --hl: #fde9a8;
+    --serif: Georgia, "Times New Roman", serif;
+    --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: Consolas, "Cascadia Mono", "SF Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--paper); overflow: hidden; }
+  body { font-family: var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+  /* palco fixo 1920 × 1080, escalado para a janela */
+  #stage { position: absolute; width: 1920px; height: 1080px; transform-origin: 0 0; background: var(--paper); overflow: hidden; }
+  .scene { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .45s ease, visibility 0s linear .45s; }
+  .scene.active { opacity: 1; visibility: visible; transition: opacity .45s ease; }
+  .scene > *, .scene [style*="left:"] { position: absolute; }
+
+  /* revelação por passos */
+  [data-step] { opacity: 0; transform: translateY(18px); transition: opacity .6s ease, transform .6s ease; transition-delay: var(--d, 0s); }
+  [data-step][data-anim="fade"] { transform: none; }
+  [data-step][data-anim="scale"] { transform: scale(.9); }
+  [data-step][data-anim="left"] { transform: translateX(-24px); }
+  [data-step].in, [data-step][data-anim].in { opacity: 1; transform: none; }
+  svg [data-step], svg [data-step][data-anim] { transform: none; }
+
+  /* moldura */
+  .sec { left: 96px; top: 58px; font: 600 20px/1 var(--sans); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
+  .ttl { left: 96px; top: 94px; width: 1728px; font: 600 50px/1.15 var(--serif); white-space: nowrap; }
+  .foot { left: 96px; top: 1010px; width: 1284px; display: flex; gap: 30px; align-items: baseline; font-size: 19px; color: #a3abb5; }
+  .foot b { color: var(--ink); font-weight: 600; border-bottom: 3px solid var(--ink); padding-bottom: 3px; }
+  .foot .s { margin-left: auto; font-size: 16px; color: var(--gray); }
+  .phase { left: 1404px; top: 48px; display: flex; gap: 10px; }
+  .phase span { padding: 6px 16px; border-radius: 999px; font: 600 17px var(--sans); border: 2px solid var(--rule); color: var(--gray); }
+  .phase span.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+  /* componentes */
+  .card { background: #fff; border: 2px solid var(--rule); border-radius: 16px; padding: 24px 28px; }
+  .lbl { font: 600 17px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .note { font-size: 18px; color: var(--muted); line-height: 1.45; }
+  .en { display: block; font: italic 18px/1.4 var(--sans); color: var(--gray); margin-top: 8px; }
+  .big { font: 700 64px/1.1 var(--serif); }
+  .chip { display: inline-block; padding: 7px 16px; border-radius: 999px; font: 600 19px var(--sans); }
+  .code { background: #f3f1ec; border: 1px solid #e2ded5; border-radius: 14px; padding: 18px 0; font: 21px/1.6 var(--mono); white-space: pre; overflow: hidden; }
+  .code .file { display: block; font: 600 16px var(--sans); color: var(--muted); padding: 0 24px 8px; white-space: normal; }
+  .code .ln { display: block; padding: 0 24px; transition: background .5s; }
+  .code .ln.hl { background: var(--hl); }
+  .code .ln .n { color: #a39e92; display: inline-block; width: 48px; }
+  .code .ann { font: italic 600 18px var(--sans); color: var(--orange); margin-left: 18px; }
+  svg text { font-family: var(--sans); }
+  .sw { display: inline-block; width: 18px; height: 18px; border-radius: 4px; vertical-align: -2px; margin-right: 6px; }
+
+  /* auxiliares de gravação (fora do palco) */
+  #hud { position: fixed; left: 12px; top: 12px; padding: 8px 14px; border-radius: 10px; background: rgba(20,24,30,.86); color: #fff; font: 14px/1.4 var(--sans); display: none; z-index: 20; }
+  #hud.on { display: block; }
+  #hud .late { color: #ff9b8a; }
+  #camguide { position: absolute; left: 1404px; top: 792px; width: 420px; height: 240px; border: 3px dashed #c026d3; border-radius: 12px; display: none; z-index: 10; }
+  #camguide.on { display: block; }
+  #ring { position: fixed; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; border: 4px solid rgba(217,98,43,.85); background: rgba(253,233,168,.35); pointer-events: none; display: none; z-index: 30; transition: transform .12s; }
+  #ring.on { display: block; }
+  #ring.down { transform: scale(.75); }
+</style>
+</head>
+<body>
+<div id="stage"><div id="camguide"></div></div>
+<div id="hud"></div>
+<div id="ring"></div>
+<script src="data.js"></script>
+<script src="deck.js"></script>
+</body>
+</html>
